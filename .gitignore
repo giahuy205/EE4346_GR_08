@@ -1,0 +1,20 @@
+# Data & model outputs (heavy files stay on Colab / Google Drive)
+data/
+outputs/
+*.pth
+*.pt
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Jupyter & IDE
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
