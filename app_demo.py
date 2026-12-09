@@ -40,13 +40,14 @@ def crop_hand_mediapipe(pil_img: Image.Image, padding: float = 0.25) -> Image.Im
     """Detect and crop the largest hand region using MediaPipe Hands; fallback to original."""
     try:
         import mediapipe as mp
-    except ImportError:
+        hands_module = mp.solutions.hands
+    except (ImportError, AttributeError):
         return pil_img
 
     img_rgb = np.array(pil_img.convert("RGB"))
     h, w, _ = img_rgb.shape
 
-    with mp.solutions.hands.Hands(
+    with hands_module.Hands(
         static_image_mode=True,
         max_num_hands=1,
         min_detection_confidence=0.4,

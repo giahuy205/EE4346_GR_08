@@ -148,6 +148,7 @@ def main() -> None:
     summary_rows: List[Dict] = []
     modes_to_run = ["scratch", "feature_extraction", "fine_tuning_partial", "fine_tuning_full"]
 
+    csv_path = out_dir / "results_summary.csv"
     for ds in ["pet", "asl"]:
         ds_data_dir = str(Path(args.data_dir) / ds)
         for frac in [0.1, 1.0]:
@@ -164,6 +165,8 @@ def main() -> None:
                 )
                 histories[mode] = res.pop("history")
                 summary_rows.append(res)
+                # Save incrementally after each run to prevent data loss on Colab disconnect
+                pd.DataFrame(summary_rows).to_csv(csv_path, index=False)
 
             curve_path = out_dir / "plots" / f"{ds}_{args.arch}_{int(frac*100)}pct_comparison.png"
             plot_learning_curves(
@@ -172,8 +175,6 @@ def main() -> None:
                 save_path=str(curve_path),
             )
 
-    csv_path = out_dir / "results_summary.csv"
-    pd.DataFrame(summary_rows).to_csv(csv_path, index=False)
     plot_comparison_summary(str(csv_path), str(out_dir / "plots" / "overall_comparison.png"))
     with open(out_dir / "results_summary.json", "w", encoding="utf-8") as f:
         json.dump(summary_rows, f, indent=2)
