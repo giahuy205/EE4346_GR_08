@@ -108,3 +108,55 @@ def plot_comparison_summary(csv_path: str, save_path: str) -> None:
     Path(save_path).parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(save_path, dpi=150)
     plt.close()
+
+
+def plot_cost_vs_accuracy(csv_path: str, save_path: str) -> None:
+    """Plot computational cost (Train Time, Peak VRAM, Trainable %) vs. Test Accuracy."""
+    df = pd.read_csv(csv_path)
+    if df.empty:
+        return
+
+    df_full = df[df["fraction"] == 1.0] if (df["fraction"] == 1.0).any() else df
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+
+    for ds, marker in [("pet", "o"), ("asl", "s")]:
+        sub = df_full[df_full["dataset"] == ds]
+        if sub.empty:
+            continue
+        axes[0].scatter(sub["train_time_sec"], sub["test_acc"], s=90, marker=marker, label=ds.upper())
+        for _, row in sub.iterrows():
+            axes[0].annotate(
+                row["mode"].replace("fine_tuning_", "ft_"),
+                (row["train_time_sec"], row["test_acc"]),
+                textcoords="offset points",
+                xytext=(5, 4),
+                fontsize=8,
+            )
+
+        axes[1].scatter(sub["peak_vram_mb"], sub["test_acc"], s=90, marker=marker, label=ds.upper())
+        for _, row in sub.iterrows():
+            axes[1].annotate(
+                row["mode"].replace("fine_tuning_", "ft_"),
+                (row["peak_vram_mb"], row["test_acc"]),
+                textcoords="offset points",
+                xytext=(5, 4),
+                fontsize=8,
+            )
+
+    axes[0].set_title("Test Accuracy vs. Training Time (100% Data)")
+    axes[0].set_xlabel("Total Training Time (seconds)")
+    axes[0].set_ylabel("Test Accuracy")
+    axes[0].grid(True, alpha=0.3)
+    axes[0].legend()
+
+    axes[1].set_title("Test Accuracy vs. Peak GPU VRAM (100% Data)")
+    axes[1].set_xlabel("Peak GPU Memory (MB)")
+    axes[1].set_ylabel("Test Accuracy")
+    axes[1].grid(True, alpha=0.3)
+    axes[1].legend()
+
+    fig.suptitle("Trade-off: Accuracy vs. Computational Cost", fontsize=13, fontweight="bold")
+    plt.tight_layout()
+    Path(save_path).parent.mkdir(parents=True, exist_ok=True)
+    plt.savefig(save_path, dpi=150)
+    plt.close(fig)

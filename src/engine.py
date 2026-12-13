@@ -111,6 +111,9 @@ def train_and_evaluate(
     save_file = Path(save_path)
     save_file.parent.mkdir(parents=True, exist_ok=True)
 
+    if device.type == "cuda":
+        torch.cuda.reset_peak_memory_stats(device)
+
     start_time = time.time()
     for epoch in tqdm(range(1, epochs + 1), desc=f"{arch}/{mode}", leave=False):
         train_loss, train_acc = _run_epoch(
@@ -142,6 +145,11 @@ def train_and_evaluate(
             )
 
     total_time = time.time() - start_time
+    peak_vram_mb = (
+        torch.cuda.max_memory_allocated(device) / (1024.0 * 1024.0)
+        if device.type == "cuda"
+        else 0.0
+    )
 
     # Load best checkpoint for test evaluation
     checkpoint = torch.load(save_file, map_location=device, weights_only=True)
@@ -155,5 +163,7 @@ def train_and_evaluate(
         "test_macro_f1": test_f1,
         "confusion_matrix": cm,
         "train_time_sec": total_time,
+        "time_per_epoch_sec": total_time / max(epochs, 1),
+        "peak_vram_mb": peak_vram_mb,
         "checkpoint_path": str(save_file),
     }

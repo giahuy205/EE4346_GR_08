@@ -118,3 +118,43 @@ def count_parameters(model: nn.Module) -> Tuple[int, int]:
     total = sum(p.numel() for p in model.parameters())
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     return total, trainable
+
+
+def describe_model_strategy(
+    model: nn.Module,
+    arch: str,
+    mode: str,
+    lr_head: float = 1e-3,
+    lr_backbone: float = 1e-4,
+) -> None:
+    """Print a concise layer-group table showing Frozen vs. Trainable status and LR."""
+    total, trainable = count_parameters(model)
+    frozen = total - trainable
+    pct = (trainable / total * 100.0) if total > 0 else 0.0
+    print(f"Strategy [{arch} | {mode}] -> Trainable: {trainable:,} ({pct:.2f}%) | Frozen: {frozen:,}")
+
+    if arch == "resnet50":
+        groups = [
+            ("Early Backbone (conv1..layer3)", [model.conv1, model.bn1, model.layer1, model.layer2, model.layer3]),
+            ("High-level Block (layer4)", [model.layer4]),
+            ("Classifier Head (fc)", [model.fc]),
+        ]
+    else:
+        groups = [
+            ("Early Features ([:-3])", list(model.features[:-3])),
+            ("Last 3 Blocks ([-3:])", list(model.features[-3:])),
+            ("Classifier Head", [model.classifier]),
+        ]
+
+    for name, modules in groups:
+        params = [p for m in modules for p in m.parameters()]
+        n_params = sum(p.numel() for p in params)
+        is_train = any(p.requires_grad for p in params)
+        status = "TRAINABLE" if is_train else "FROZEN   "
+        if not is_train:
+            lr_str = "0 (no update)"
+        elif "Head" in name or mode in ("scratch", "feature_extraction"):
+            lr_str = f"{lr_head:.0e}"
+        else:
+            lr_str = f"{lr_backbone:.0e}"
+        print(f"  - {name:<30} | {status} | Params: {n_params:>10,} | LR: {lr_str}")

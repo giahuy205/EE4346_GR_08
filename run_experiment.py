@@ -11,8 +11,8 @@ import torch
 from src.config import TrainConfig
 from src.datasets import prepare_asl_dataloaders, prepare_pet_dataloaders, set_seed
 from src.engine import train_and_evaluate
-from src.models import VALID_ARCHS, VALID_MODES, build_model, build_optimizer, count_parameters
-from src.visualize import plot_comparison_summary, plot_confusion_matrix, plot_learning_curves
+from src.models import VALID_ARCHS, VALID_MODES, build_model, build_optimizer, count_parameters, describe_model_strategy
+from src.visualize import plot_comparison_summary, plot_confusion_matrix, plot_cost_vs_accuracy, plot_learning_curves
 
 
 def run_single(
@@ -68,7 +68,8 @@ def run_single(
     run_name = f"{dataset_name}_{arch}_{mode}_{frac_tag}"
     ckpt_path = Path(output_dir) / "checkpoints" / f"{run_name}.pth"
 
-    print(f"\n=== Running {run_name} on {device} | Trainable params: {trainable_params:,}/{total_params:,} ===")
+    print(f"\n=== Running {run_name} on {device} ===")
+    describe_model_strategy(model, arch=arch, mode=mode, lr_head=cfg.lr_head, lr_backbone=cfg.lr_backbone)
     result = train_and_evaluate(
         model=model,
         train_loader=train_loader,
@@ -95,8 +96,13 @@ def run_single(
 
     print(
         f"Done {run_name} | Test Acc: {result['test_acc']:.4f} | "
-        f"Macro-F1: {result['test_macro_f1']:.4f} | Time: {result['train_time_sec']:.1f}s"
+        f"Macro-F1: {result['test_macro_f1']:.4f} | "
+        f"Time: {result['train_time_sec']:.1f}s ({result['time_per_epoch_sec']:.2f}s/ep) | "
+        f"Peak VRAM: {result['peak_vram_mb']:.1f} MB"
     )
+
+    frozen_params = total_params - trainable_params
+    trainable_pct = round((trainable_params / total_params) * 100.0, 2) if total_params > 0 else 0.0
 
     return {
         "dataset": dataset_name,
@@ -105,10 +111,14 @@ def run_single(
         "fraction": fraction,
         "total_params": total_params,
         "trainable_params": trainable_params,
-        "best_val_acc": result["best_val_acc"],
-        "test_acc": result["test_acc"],
-        "test_macro_f1": result["test_macro_f1"],
+        "frozen_params": frozen_params,
+        "trainable_pct": trainable_pct,
+        "best_val_acc": round(result["best_val_acc"], 4),
+        "test_acc": round(result["test_acc"], 4),
+        "test_macro_f1": round(result["test_macro_f1"], 4),
         "train_time_sec": round(result["train_time_sec"], 2),
+        "time_per_epoch_sec": round(result["time_per_epoch_sec"], 2),
+        "peak_vram_mb": round(result["peak_vram_mb"], 1),
         "checkpoint_path": result["checkpoint_path"],
         "history": result["history"],
     }
@@ -176,6 +186,7 @@ def main() -> None:
             )
 
     plot_comparison_summary(str(csv_path), str(out_dir / "plots" / "overall_comparison.png"))
+    plot_cost_vs_accuracy(str(csv_path), str(out_dir / "plots" / "cost_vs_accuracy.png"))
     with open(out_dir / "results_summary.json", "w", encoding="utf-8") as f:
         json.dump(summary_rows, f, indent=2)
     print(f"\nSaved full summary to {csv_path}")
