@@ -85,75 +85,73 @@ def plot_confusion_matrix(
 
 
 def plot_comparison_summary(csv_path: str, save_path: str) -> None:
-    """Plot grouped bar chart comparing Test Accuracy across datasets, fractions, and modes."""
+    """Plot grouped bar chart comparing Test Accuracy across architectures, datasets, fractions, and modes."""
     df = pd.read_csv(csv_path)
     if df.empty:
         return
 
     df["scenario"] = df["dataset"].str.upper() + " (" + (df["fraction"] * 100).astype(int).astype(str) + "%)"
-    pivot = df.pivot_table(index="scenario", columns="mode", values="test_acc", aggfunc="mean")
+    archs = list(df["arch"].unique())
+    fig, axes = plt.subplots(1, len(archs), figsize=(7 * len(archs), 5.5), squeeze=False)
 
-    ax = pivot.plot(kind="bar", figsize=(11, 6), rot=15)
-    ax.set_title("Feature Extraction vs. Fine-tuning: Test Accuracy Comparison", fontsize=13, fontweight="bold")
-    ax.set_ylabel("Test Accuracy")
-    ax.set_xlabel("Dataset & Data Fraction")
-    ax.set_ylim(0, 1.05)
-    ax.grid(axis="y", alpha=0.3)
-    ax.legend(title="Mode")
+    for ax, arch in zip(axes[0], archs):
+        sub = df[df["arch"] == arch]
+        pivot = sub.pivot_table(index="scenario", columns="mode", values="test_acc", aggfunc="mean")
+        pivot.plot(kind="bar", ax=ax, rot=15)
+        ax.set_title(f"Backbone: {arch}", fontsize=12, fontweight="bold")
+        ax.set_ylabel("Test Accuracy")
+        ax.set_xlabel("Dataset & Data Fraction")
+        ax.set_ylim(0, 1.08)
+        ax.grid(axis="y", alpha=0.3)
+        ax.legend(title="Mode", fontsize=8)
+        for container in ax.containers:
+            ax.bar_label(container, fmt="%.2f", fontsize=7.5, padding=2)
 
-    for container in ax.containers:
-        ax.bar_label(container, fmt="%.2f", fontsize=8, padding=2)
-
+    fig.suptitle("Feature Extraction vs. Fine-tuning: Test Accuracy Comparison", fontsize=13, fontweight="bold")
     plt.tight_layout()
     Path(save_path).parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(save_path, dpi=150)
-    plt.close()
+    plt.close(fig)
 
 
 def plot_cost_vs_accuracy(csv_path: str, save_path: str) -> None:
-    """Plot computational cost (Train Time, Peak VRAM, Trainable %) vs. Test Accuracy."""
+    """Plot computational cost (Train Time, Peak VRAM) vs. Test Accuracy."""
     df = pd.read_csv(csv_path)
     if df.empty:
         return
 
     df_full = df[df["fraction"] == 1.0] if (df["fraction"] == 1.0).any() else df
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5.5))
 
-    for ds, marker in [("pet", "o"), ("asl", "s")]:
-        sub = df_full[df_full["dataset"] == ds]
+    combos = [("pet", "resnet50", "o"), ("pet", "mobilenet_v2", "^"), ("asl", "resnet50", "s"), ("asl", "mobilenet_v2", "D")]
+    for ds, arch, marker in combos:
+        sub = df_full[(df_full["dataset"] == ds) & (df_full["arch"] == arch)]
         if sub.empty:
             continue
-        axes[0].scatter(sub["train_time_sec"], sub["test_acc"], s=90, marker=marker, label=ds.upper())
-        for _, row in sub.iterrows():
-            axes[0].annotate(
-                row["mode"].replace("fine_tuning_", "ft_"),
-                (row["train_time_sec"], row["test_acc"]),
-                textcoords="offset points",
-                xytext=(5, 4),
-                fontsize=8,
-            )
+        lbl = f"{ds.upper()} ({arch})"
+        short_arch = "res50" if arch == "resnet50" else "mobv2"
 
-        axes[1].scatter(sub["peak_vram_mb"], sub["test_acc"], s=90, marker=marker, label=ds.upper())
+        axes[0].scatter(sub["train_time_sec"], sub["test_acc"], s=85, marker=marker, label=lbl)
         for _, row in sub.iterrows():
-            axes[1].annotate(
-                row["mode"].replace("fine_tuning_", "ft_"),
-                (row["peak_vram_mb"], row["test_acc"]),
-                textcoords="offset points",
-                xytext=(5, 4),
-                fontsize=8,
-            )
+            tag = f"{short_arch}:{row['mode'].replace('fine_tuning_', 'ft_')}"
+            axes[0].annotate(tag, (row["train_time_sec"], row["test_acc"]), textcoords="offset points", xytext=(5, 4), fontsize=7.5)
+
+        axes[1].scatter(sub["peak_vram_mb"], sub["test_acc"], s=85, marker=marker, label=lbl)
+        for _, row in sub.iterrows():
+            tag = f"{short_arch}:{row['mode'].replace('fine_tuning_', 'ft_')}"
+            axes[1].annotate(tag, (row["peak_vram_mb"], row["test_acc"]), textcoords="offset points", xytext=(5, 4), fontsize=7.5)
 
     axes[0].set_title("Test Accuracy vs. Training Time (100% Data)")
     axes[0].set_xlabel("Total Training Time (seconds)")
     axes[0].set_ylabel("Test Accuracy")
     axes[0].grid(True, alpha=0.3)
-    axes[0].legend()
+    axes[0].legend(fontsize=8)
 
     axes[1].set_title("Test Accuracy vs. Peak GPU VRAM (100% Data)")
     axes[1].set_xlabel("Peak GPU Memory (MB)")
     axes[1].set_ylabel("Test Accuracy")
     axes[1].grid(True, alpha=0.3)
-    axes[1].legend()
+    axes[1].legend(fontsize=8)
 
     fig.suptitle("Trade-off: Accuracy vs. Computational Cost", fontsize=13, fontweight="bold")
     plt.tight_layout()

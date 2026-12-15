@@ -159,6 +159,10 @@ def main() -> None:
     modes_to_run = ["scratch", "feature_extraction", "fine_tuning_partial", "fine_tuning_full"]
 
     csv_path = out_dir / "results_summary.csv"
+    if csv_path.exists():
+        existing_df = pd.read_csv(csv_path)
+        summary_rows = existing_df[existing_df["arch"] != args.arch].to_dict(orient="records")
+
     for ds in ["pet", "asl"]:
         ds_data_dir = str(Path(args.data_dir) / ds)
         for frac in [0.1, 1.0]:
