@@ -115,45 +115,45 @@ def plot_comparison_summary(csv_path: str, save_path: str) -> None:
 
 
 def plot_cost_vs_accuracy(csv_path: str, save_path: str) -> None:
-    """Plot computational cost (Train Time, Peak VRAM) vs. Test Accuracy."""
+    """Plot clean grouped bar charts of Training Time and Peak VRAM on ASL (100% Data)."""
     df = pd.read_csv(csv_path)
     if df.empty:
         return
 
-    df_full = df[df["fraction"] == 1.0] if (df["fraction"] == 1.0).any() else df
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5.5))
+    # Pick one representative dataset (ASL 100%, or fallback to first available 100% dataset)
+    sub = df[(df["dataset"] == "asl") & (df["fraction"] == 1.0)]
+    ds_label = "ASL (100% Data)"
+    if sub.empty:
+        sub = df[df["fraction"] == 1.0] if (df["fraction"] == 1.0).any() else df
+        ds_label = "100% Data"
 
-    combos = [("pet", "resnet50", "o"), ("pet", "mobilenet_v2", "^"), ("asl", "resnet50", "s"), ("asl", "mobilenet_v2", "D")]
-    for ds, arch, marker in combos:
-        sub = df_full[(df_full["dataset"] == ds) & (df_full["arch"] == arch)]
-        if sub.empty:
-            continue
-        lbl = f"{ds.upper()} ({arch})"
-        short_arch = "res50" if arch == "resnet50" else "mobv2"
+    mode_order = ["feature_extraction", "fine_tuning_partial", "fine_tuning_full", "scratch"]
+    mode_labels = ["Feature\nExtraction", "Fine-tuning\n(Partial)", "Fine-tuning\n(Full)", "Train from\nScratch"]
 
-        axes[0].scatter(sub["train_time_sec"], sub["test_acc"], s=85, marker=marker, label=lbl)
-        for _, row in sub.iterrows():
-            tag = f"{short_arch}:{row['mode'].replace('fine_tuning_', 'ft_')}"
-            axes[0].annotate(tag, (row["train_time_sec"], row["test_acc"]), textcoords="offset points", xytext=(5, 4), fontsize=7.5)
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
 
-        axes[1].scatter(sub["peak_vram_mb"], sub["test_acc"], s=85, marker=marker, label=lbl)
-        for _, row in sub.iterrows():
-            tag = f"{short_arch}:{row['mode'].replace('fine_tuning_', 'ft_')}"
-            axes[1].annotate(tag, (row["peak_vram_mb"], row["test_acc"]), textcoords="offset points", xytext=(5, 4), fontsize=7.5)
+    for ax, metric, ylabel, title in [
+        (axes[0], "train_time_sec", "Total Training Time (s)", f"Training Time ({ds_label})"),
+        (axes[1], "peak_vram_mb", "Peak GPU VRAM (MB)", f"Peak GPU Memory ({ds_label})"),
+    ]:
+        pivot = sub.pivot_table(index="mode", columns="arch", values=metric, aggfunc="mean")
+        available_modes = [m for m in mode_order if m in pivot.index]
+        pivot = pivot.loc[available_modes]
 
-    axes[0].set_title("Test Accuracy vs. Training Time (100% Data)")
-    axes[0].set_xlabel("Total Training Time (seconds)")
-    axes[0].set_ylabel("Test Accuracy")
-    axes[0].grid(True, alpha=0.3)
-    axes[0].legend(fontsize=8)
+        pivot.plot(kind="bar", ax=ax, rot=0, width=0.72)
+        ax.set_xticklabels([mode_labels[mode_order.index(m)] for m in available_modes], fontsize=9)
+        ax.set_title(title, fontsize=12, fontweight="bold")
+        ax.set_ylabel(ylabel)
+        ax.set_xlabel("")
+        ax.grid(axis="y", alpha=0.3)
+        ax.legend(title="Backbone", fontsize=9)
+        ymax = pivot.to_numpy().max()
+        ax.set_ylim(0, ymax * 1.18)
 
-    axes[1].set_title("Test Accuracy vs. Peak GPU VRAM (100% Data)")
-    axes[1].set_xlabel("Peak GPU Memory (MB)")
-    axes[1].set_ylabel("Test Accuracy")
-    axes[1].grid(True, alpha=0.3)
-    axes[1].legend(fontsize=8)
+        for container in ax.containers:
+            ax.bar_label(container, fmt="%.0f", fontsize=8.5, padding=3)
 
-    fig.suptitle("Trade-off: Accuracy vs. Computational Cost", fontsize=13, fontweight="bold")
+    fig.suptitle("Computational Cost Comparison: ResNet-50 vs. MobileNetV2", fontsize=13, fontweight="bold")
     plt.tight_layout()
     Path(save_path).parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(save_path, dpi=150)

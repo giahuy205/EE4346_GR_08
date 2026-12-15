@@ -140,9 +140,9 @@ def export_for_dataset(
         orig_img = Image.open(img_path).convert("RGB")
         inp = EVAL_TRANSFORM(orig_img).unsqueeze(0).to(device)
 
-        fig, axes = plt.subplots(1, 4, figsize=(16, 4.3))
+        fig, axes = plt.subplots(1, 4, figsize=(16, 4.8))
         axes[0].imshow(orig_img)
-        axes[0].set_title(f"Ảnh gốc\nNhãn thật: {class_names[true_idx]}", fontsize=10, fontweight="bold")
+        axes[0].set_title(f"Ảnh gốc\nNhãn thật: {class_names[true_idx]}", fontsize=11, fontweight="bold", pad=10)
         axes[0].axis("off")
 
         for ax, mode in zip(axes[1:], modes):
@@ -155,15 +155,16 @@ def export_for_dataset(
             ax.imshow(cam_img)
             ax.set_title(
                 f"{mode_titles[mode]}\n{mark} {class_names[pred_idx]} ({conf * 100:.1f}%)",
-                fontsize=10,
+                fontsize=11,
                 color=color,
                 fontweight="bold",
+                pad=10,
             )
             ax.axis("off")
 
         plt.tight_layout()
         out_path = plots_dir / f"{dataset_name}_{arch}_visual_sample_{idx}.png"
-        plt.savefig(out_path, dpi=150)
+        plt.savefig(out_path, dpi=150, bbox_inches="tight", pad_inches=0.25, facecolor="white")
         plt.close(fig)
         saved_paths.append(str(out_path))
         print(f"Saved visual comparison: {out_path}")
